@@ -4,6 +4,7 @@ extends Control
 
 signal resume_requested
 signal save_requested
+signal customize_requested
 signal load_requested
 signal leaderboard_requested
 signal controls_requested
@@ -29,6 +30,10 @@ func _ready() -> void:
 	var save_button := UiKit.menu_button("Guardar partida")
 	save_button.pressed.connect(save_requested.emit)
 	content.add_child(save_button)
+
+	var customize_button := UiKit.menu_button("Personalizar personaje")
+	customize_button.pressed.connect(customize_requested.emit)
+	content.add_child(customize_button)
 
 	var grid := GridContainer.new()
 	grid.columns = 2

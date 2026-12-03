@@ -5,8 +5,13 @@ extends Node2D
 ## ahí al jugador; las posiciones que devuelve son coordenadas de World.
 
 const EXIT_REACH := 42.0
+## A qué distancia (px de World) se puede hablar con el tendero.
+const SHOP_REACH := 75.0
 
 var _theme: Dictionary = {}
+## Tendero de la habitación actual (null si no tiene) y su perfil.
+var shopkeeper: Node2D = null
+var shop_profile: NpcProfile = null
 
 
 func _ready() -> void:
@@ -28,6 +33,9 @@ func build(house_id: String) -> void:
 			_add_prop(String(entry[0]), float(entry[1]), float(entry[2]), float(entry[3]))
 		else:
 			_add_prop(String(entry[0]), float(entry[1]), float(entry[2]))
+	var keeper: Variant = layout.get("shopkeeper", null)
+	if typeof(keeper) == TYPE_DICTIONARY:
+		_add_shopkeeper(keeper)
 	visible = true
 	queue_redraw()
 
@@ -37,8 +45,18 @@ func clear() -> void:
 		remove_child(child)
 		child.queue_free()
 	_theme = {}
+	shopkeeper = null
+	shop_profile = null
 	visible = false
 	queue_redraw()
+
+
+## ¿Está el jugador lo bastante cerca del tendero para hablar con él? (coordenadas de World)
+func near_shopkeeper(player_position: Vector2) -> bool:
+	if not visible or shopkeeper == null:
+		return false
+	var keeper_position := position + shopkeeper.position * InteriorDb.SCALE
+	return player_position.distance_to(keeper_position) <= SHOP_REACH
 
 
 ## Dónde aparece el jugador al entrar (coordenadas de World).
@@ -134,6 +152,44 @@ func _add_prop(prop_name: String, x: float, y: float, host_y: float = -1.0) -> v
 	if kind == "solid" and host_y < 0.0:
 		var foot: Vector2 = def["foot"]
 		_add_block(Rect2(x - foot.x / 2.0, y - foot.y, foot.x, foot.y))
+
+
+## Tendero quieto con el aspecto de su perfil (def = entrada "shopkeeper" de InteriorDb).
+func _add_shopkeeper(def: Dictionary) -> void:
+	var profile := load(String(def["profile"])) as NpcProfile
+	if profile == null:
+		push_warning("Interior: no se pudo cargar el perfil del tendero.")
+		return
+	var spot: Vector2 = def["pos"]
+	var keeper := Node2D.new()
+	keeper.name = "Shopkeeper"
+	keeper.position = spot
+	keeper.z_as_relative = false
+	keeper.z_index = _z_for(spot.y)
+
+	var sprite := AnimatedSprite2D.new()
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.position = Vector2(0, -15)
+	sprite.sprite_frames = CharacterCatalog.frames_for(profile.look)
+	sprite.play("idle_down")
+	sprite.frame = profile.idle_frame
+	keeper.add_child(sprite)
+
+	var name_label := Label.new()
+	name_label.text = profile.display_name.to_upper()
+	name_label.size = Vector2(100, 16)
+	name_label.position = Vector2(-50, -52)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_size_override("font_size", 10)
+	name_label.add_theme_color_override("font_color", profile.color)
+	name_label.add_theme_color_override("font_outline_color", Color(0.149, 0.231, 0.231, 1))
+	name_label.add_theme_constant_override("outline_size", 4)
+	keeper.add_child(name_label)
+	add_child(keeper)
+
+	_add_block(Rect2(spot.x - 8, spot.y - 6, 16, 6))
+	shopkeeper = keeper
+	shop_profile = profile
 
 
 func _add_block(rect: Rect2) -> void:

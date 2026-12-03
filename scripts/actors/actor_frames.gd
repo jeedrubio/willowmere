@@ -9,12 +9,18 @@ const WALK_TEXTURE: Texture2D = preload("res://asset_pack/Character/Walk.png")
 const DIRECTIONS := ["down", "up", "side"]
 
 
+## Animaciones con las hojas por defecto del proyecto.
 static func build() -> SpriteFrames:
+	return build_from(IDLE_TEXTURE, WALK_TEXTURE)
+
+
+## Animaciones a partir de otras hojas con el mismo formato (ver CharacterCatalog).
+static func build_from(idle_texture: Texture2D, walk_texture: Texture2D) -> SpriteFrames:
 	var frames := SpriteFrames.new()
 	if frames.has_animation("default"):
 		frames.remove_animation("default")
-	_add_animations(frames, "idle", IDLE_TEXTURE, 4, 5.0)
-	_add_animations(frames, "walk", WALK_TEXTURE, 6, 9.0)
+	_add_animations(frames, "idle", idle_texture, 4, 5.0)
+	_add_animations(frames, "walk", walk_texture, 6, 9.0)
 	return frames
 
 

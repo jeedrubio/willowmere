@@ -6,6 +6,8 @@ extends RefCounted
 ## Para añadir o cambiar una habitación edita LAYOUTS. Cada elemento es
 ##   [pieza, x, y]            mueble: (x, y) = centro de la base, en píxeles de la habitación
 ##   [pieza, x, y, y_base]    objeto apoyado encima de otro mueble cuya base está en y_base
+## Una habitación puede tener "shopkeeper": {"profile": ruta de un NpcProfile, "pos": Vector2}:
+## un tendero quieto en ese punto con el que se abre la tienda de ropa (ver InteriorRoom).
 ## La habitación mide ROOM_SIZE (se dibuja a escala SCALE, igual que casas y personajes).
 
 const ATLAS: Texture2D = preload("res://asset_pack/Objects/Interior.png")
@@ -125,7 +127,8 @@ const LAYOUTS := {
 		["cabinet_d", 214, 128], ["cabinet_c", 230, 128], ["cabinet_d", 246, 128],
 		["cabinet_b", 270, 168], ["cabinet_a", 286, 168], ["tulips", 278, 154, 168],
 		["plant", 24, 100], ["plant", 24, 150],
-	]},
+		["table", 160, 118],
+	], "shopkeeper": {"profile": "res://data/npcs/dalia.tres", "pos": Vector2(160, 94)}},
 	"mill": {"theme": "mill", "items": [
 		["window", 60, 40], ["window", 260, 40], ["frame_egg", 110, 38], ["clock", 210, 36],
 		["fireplace", 160, 76],

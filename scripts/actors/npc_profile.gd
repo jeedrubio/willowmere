@@ -12,6 +12,9 @@ extends Resource
 @export var role: String = ""
 ## Color del sprite y de la etiqueta de nombre.
 @export var color: Color = Color.WHITE
+## Aspecto del aldeano (piel, pelo, ropa, sombrero...). Cada uno tiene el suyo. Si se deja
+## vacío usa el sprite base tintado con `color`, como antes.
+@export var look: CharacterLook
 ## Cuadro inicial de la animación idle (sirve para desincronizar a los NPCs).
 @export var idle_frame: int = 0
 ## Primer saludo del personaje (la misión puede reemplazarlo).

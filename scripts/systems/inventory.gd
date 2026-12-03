@@ -56,6 +56,15 @@ func add_coins(amount: int) -> void:
 			db.agregar_monedas(amount, "Monedas obtenidas")
 
 
+## Gasta monedas (compras en la tienda). Devuelve false, sin tocar nada, si no alcanzan.
+func spend_coins(amount: int) -> bool:
+	if amount < 0 or coins < amount:
+		return false
+	coins -= amount
+	changed.emit()
+	return true
+
+
 func count(id: String) -> int:
 	return count_matching(id)
 
