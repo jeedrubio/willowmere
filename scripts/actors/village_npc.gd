@@ -12,11 +12,13 @@ var wander: WanderActor = null
 func setup_visuals(frames: SpriteFrames) -> void:
 	var sprite := get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
 	if sprite != null:
-		sprite.sprite_frames = frames
+		var has_look := profile != null and profile.look != null
+		sprite.sprite_frames = CharacterCatalog.frames_for(profile.look) if has_look else frames
 		sprite.play("idle_down")
 		if profile != null:
 			sprite.frame = profile.idle_frame
-			sprite.modulate = profile.color
+			# Con aspecto propio los colores ya vienen en el sprite: no se tiñe.
+			sprite.modulate = Color.WHITE if has_look else profile.color
 		sprite.visible = true
 	var preview := get_node_or_null("EditorPreview") as Sprite2D
 	if preview != null:

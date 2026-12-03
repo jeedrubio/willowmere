@@ -14,6 +14,7 @@ const INTERACT := &"interact"
 const INVENTORY := &"inventory"
 const ENTER := &"enter"   # entrar / salir de una casa estando en la puerta
 const LEADERBOARD := &"leaderboard"   # abrir el marcador
+const CUSTOMIZE := &"customize"   # abrir el armario (personalizar el personaje)
 # Acciones integradas de Godot (Enter / Espacio y Esc por defecto).
 const CONFIRM := &"ui_accept"
 const CANCEL := &"ui_cancel"
@@ -27,6 +28,7 @@ const _DEFAULT_KEYS := {
 	&"inventory": [KEY_I],
 	&"enter": [KEY_F],
 	&"leaderboard": [KEY_L],
+	&"customize": [KEY_C],
 }
 
 
@@ -82,6 +84,7 @@ static func help_rows() -> Array:
 		{"action": "Hablar con un aldeano / cosechar un cultivo", "keys": [key_label(INTERACT).to_upper()]},
 		{"action": "Entrar o salir de una casa (en la puerta)", "keys": [key_label(ENTER).to_upper()]},
 		{"action": "Abrir la mochila", "keys": [key_label(INVENTORY).to_upper()]},
+		{"action": "Personalizar el personaje (armario)", "keys": [key_label(CUSTOMIZE).to_upper()]},
 		{"action": "Abrir el marcador", "keys": [key_label(LEADERBOARD).to_upper()]},
 		{"action": "Menú de pausa (guardar, cargar, ajustes) / cerrar ventanas", "keys": ["ESC"]},
 		{"action": "Comenzar o continuar desde la pantalla de título", "keys": ["ENTER", "ESPACIO"]},

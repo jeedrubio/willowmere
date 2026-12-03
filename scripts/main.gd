@@ -1,14 +1,15 @@
 extends Node2D
 ## Willowmere: escena principal (scenes/Main.tscn). Solo coordina; cada tarea vive en su módulo:
-##   scripts/actors/   village_npc, npc_profile, actor_frames, wander_actor, animal_life
-##                     (aldeanos, animaciones y paseo de aldeanos y animales)
+##   scripts/actors/   village_npc, npc_profile, actor_frames, wander_actor, animal_life,
+##                     character_look, character_catalog (aldeanos, aspecto, animaciones y paseo)
 ##   scripts/systems/  controls, inventory, item_db, quest_log, conversation,
-##                     gemini_client, music_player, save_game, db_manager (reglas y datos del juego)
+##                     gemini_client, music_player, save_game, db_manager, wardrobe (reglas y datos del juego)
 ##   scripts/world/    crop_manager, house_manager, interior_room, interior_db,
 ##                     terrain_builder (cultivos, casas, interiores, terreno)
 ##   scripts/ui/       game_hud, dialogue_panel, settings_dialog, title_screen,
 ##                     pause_menu, controls_dialog, inventory_panel, save_menu,
-##                     leaderboard_menu, confirm_dialog, ui_kit (interfaz)
+##                     leaderboard_menu, confirm_dialog, customize_menu, shop_menu, character_preview,
+##                     ui_kit (interfaz)
 
 ## Tamaño del mundo en píxeles (142 x 76 celdas de 16 px). Es el ÚNICO lugar donde hay
 ## que cambiarlo: de aquí salen el límite del jugador, las cuatro paredes y la cámara.
@@ -50,6 +51,8 @@ var crop_manager: CropManager
 var active_npc: VillageNpc = null
 
 var inventory := Inventory.new()
+## Aspecto del jugador y ropa que posee (ver Wardrobe).
+var wardrobe := Wardrobe.new()
 var quest_log := QuestLog.new()
 var conversation := Conversation.new()
 
@@ -90,6 +93,8 @@ var title_backdrop: TitleBackdrop = null
 var leaderboard_menu: LeaderboardMenu = null
 var confirm_dialog: ConfirmDialog = null
 var mobile_controls: MobileControls = null
+var customize_menu: CustomizeMenu = null
+var shop_menu: ShopMenu = null
 
 @onready var gemini: GeminiClient = $GeminiClient
 @onready var music: MusicPlayer = $MusicPlayer
@@ -129,7 +134,8 @@ func _ready() -> void:
 	_apply_world_bounds()
 	actor_frames = ActorFrames.build()
 	player_sprite = player.get_node("AnimatedSprite2D") as AnimatedSprite2D
-	player_sprite.sprite_frames = actor_frames
+	player_sprite.sprite_frames = CharacterCatalog.frames_for(wardrobe.look)
+	wardrobe.changed.connect(_apply_player_look)
 	player_sprite.play("idle_down")
 	player_sprite.visible = true
 	var player_preview := player.get_node("EditorPreview") as Sprite2D
@@ -266,7 +272,7 @@ func _is_input_blocked() -> bool:
 ## ¿Hay alguna ventana encima (ajustes, controles, guardado, marcador o aviso)?
 func _modal_open() -> bool:
 	return _settings_open() or _controls_open() or _save_open() or _leaderboard_open() \
-			or _confirm_open()
+			or _confirm_open() or _customize_open() or _shop_open()
 
 
 func _inventory_open() -> bool:
@@ -295,6 +301,14 @@ func _leaderboard_open() -> bool:
 
 func _confirm_open() -> bool:
 	return is_instance_valid(confirm_dialog)
+
+
+func _customize_open() -> bool:
+	return is_instance_valid(customize_menu)
+
+
+func _shop_open() -> bool:
+	return is_instance_valid(shop_menu)
 
 
 func _db() -> Node:
@@ -399,6 +413,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(Controls.INVENTORY) and not dialogue_open and not transitioning:
 		_handle_game_action(Controls.INVENTORY)
 		return
+	if event.is_action_pressed(Controls.CUSTOMIZE) and not dialogue_open and not _inventory_open():
+		_open_customize(false)
+		return
 	# Input buffering: E y F se guardan un instante aunque aún no se puedan ejecutar
 	# (durante un fundido, un paso antes de llegar, antes de que madure el cultivo...).
 	if not dialogue_open and not _inventory_open():
@@ -419,6 +436,10 @@ func _handle_game_action(action: StringName) -> void:
 	if action == Controls.CANCEL:
 		if _confirm_open():
 			_close_confirm()
+		elif _shop_open():
+			_close_shop()
+		elif _customize_open():
+			_close_customize()
 		elif _save_open():
 			save_menu.cancel()
 		elif _leaderboard_open():
@@ -541,7 +562,9 @@ func _update_interaction_prompt() -> void:
 		return
 	var enter_key := Controls.key_label(Controls.ENTER).to_upper()
 	if inside_house:
-		if interior.near_exit(player.position):
+		if interior.near_shopkeeper(player.position):
+			hud.show_prompt("%s   TIENDA · %s" % [Controls.key_label(Controls.INTERACT).to_upper(), interior.shop_profile.display_name.to_upper()], Controls.INTERACT, "TIENDA")
+		elif interior.near_exit(player.position):
 			hud.show_prompt("%s   SALIR · %s" % [enter_key, String(current_house.get("name", "Casa")).to_upper()], Controls.ENTER, "SALIR")
 		else:
 			hud.hide_prompt()
@@ -576,8 +599,10 @@ func _update_interaction_prompt() -> void:
 
 ## Qué puede usar E ahora mismo: aldeano o, si no hay, cultivo maduro. null si nada.
 func _find_interact_target() -> Variant:
-	if inside_house or not is_instance_valid(player):
+	if not is_instance_valid(player):
 		return null
+	if inside_house:
+		return {"kind": "shop"} if interior.near_shopkeeper(player.position) else null
 	var npc := _nearest_npc()
 	if npc != null:
 		return {"kind": "npc", "node": npc}
@@ -611,6 +636,8 @@ func _target_still_valid(target: Dictionary) -> bool:
 			return not inside_house
 		"exit":
 			return inside_house
+		"shop":
+			return inside_house and interior.near_shopkeeper(player.position)
 	return false
 
 
@@ -630,6 +657,8 @@ func _try_interact(info: Dictionary) -> bool:
 			_open_dialogue(target["node"])
 		"crop":
 			_harvest_crop(target["plot"])
+		"shop":
+			_open_shop()
 	return true
 
 
@@ -790,7 +819,7 @@ func _build_title_screen() -> void:
 	hud.set_gameplay_visible(false)
 	title_screen = TitleScreen.new()
 	hud.add_child(title_screen)
-	title_screen.start_requested.connect(_start_game)
+	title_screen.start_requested.connect(_on_new_game_requested)
 	title_screen.continue_requested.connect(_continue_game)
 	title_screen.load_requested.connect(_show_save_menu.bind(SaveMenu.Mode.LOAD))
 	title_screen.controls_requested.connect(_show_controls)
@@ -823,7 +852,14 @@ func _continue_game() -> void:
 		start_mode = "continuar"
 		_load_game(slot)
 	else:
-		_start_game()
+		_on_new_game_requested()
+
+
+## Partida nueva: aspecto inicial y, nada más empezar, la pantalla para crear el personaje.
+func _on_new_game_requested() -> void:
+	wardrobe.reset()
+	_start_game()
+	_open_customize(true)
 
 
 func _quit_game() -> void:
@@ -873,6 +909,7 @@ func _open_pause() -> void:
 	hud.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause)
 	pause_menu.save_requested.connect(_show_save_menu.bind(SaveMenu.Mode.SAVE))
+	pause_menu.customize_requested.connect(_open_customize.bind(false))
 	pause_menu.load_requested.connect(_show_save_menu.bind(SaveMenu.Mode.LOAD))
 	pause_menu.leaderboard_requested.connect(_open_leaderboard)
 	pause_menu.controls_requested.connect(_show_controls)
@@ -1058,6 +1095,7 @@ func _collect_save_data() -> Dictionary:
 			"house": String(current_house.get("name", "")) if inside_house else "",
 		},
 		"inventory": inventory.to_dict(),
+		"appearance": wardrobe.to_dict(),
 		"quests": quest_log.to_dict(),
 		"crops": crop_manager.to_array(),
 		"stats": db.export_state() if db != null else {},
@@ -1115,6 +1153,7 @@ func _apply_save_data(data: Dictionary) -> void:
 		interior.clear()
 		inside_house = false
 	inventory.load_dict(_saved_section(data, "inventory"))
+	wardrobe.load_dict(_saved_section(data, "appearance"))
 	quest_log.load_dict(_saved_section(data, "quests"))
 	var saved_crops: Variant = data.get("crops", [])
 	if typeof(saved_crops) == TYPE_ARRAY:
@@ -1175,6 +1214,68 @@ func _door_named(house_name: String) -> Dictionary:
 		if String(door["name"]) == house_name:
 			return door
 	return {}
+
+
+# -----------------------------------------------------------------------------
+# Personalización y tienda de ropa
+# -----------------------------------------------------------------------------
+
+## Cambia el sprite del jugador al aspecto actual (se llama cada vez que cambia el Wardrobe).
+func _apply_player_look() -> void:
+	if not is_instance_valid(player_sprite):
+		return
+	player_sprite.sprite_frames = CharacterCatalog.frames_for(wardrobe.look)
+	player_sprite.play("idle_" + player_facing)
+
+
+## `creation` = true es la pantalla "Crea tu personaje" al empezar; false, el armario.
+func _open_customize(creation: bool = false) -> void:
+	if _modal_open() or transitioning or dialogue_open or not game_started:
+		return
+	hud.hide_prompt()
+	_sfx("menu_open")
+	_track("menu", "personalizar", "creacion" if creation else "armario")
+	customize_menu = CustomizeMenu.new()
+	customize_menu.setup(wardrobe, creation)
+	hud.add_child(customize_menu)
+	customize_menu.closed.connect(_close_customize)
+
+
+func _close_customize() -> void:
+	if is_instance_valid(customize_menu):
+		customize_menu.queue_free()
+	customize_menu = null
+	_sfx("ui_back")
+	_update_interaction_prompt()
+
+
+## Habla con el tendero de la casa en la que se está: abre la tienda de ropa.
+func _open_shop() -> void:
+	if _modal_open() or transitioning or dialogue_open or interior.shop_profile == null:
+		return
+	var keeper := interior.shop_profile
+	hud.hide_prompt()
+	_sfx("talk", 0.05)
+	_track("juego", "tienda_abrir", keeper.display_name)
+	shop_menu = ShopMenu.new()
+	shop_menu.setup(wardrobe, inventory, keeper.display_name, keeper.greeting)
+	hud.add_child(shop_menu)
+	shop_menu.closed.connect(_close_shop)
+	shop_menu.purchased.connect(_on_item_purchased)
+
+
+func _close_shop() -> void:
+	if is_instance_valid(shop_menu):
+		shop_menu.queue_free()
+	shop_menu = null
+	_sfx("ui_back")
+	_update_interaction_prompt()
+
+
+func _on_item_purchased(item_id: String) -> void:
+	var item_name := CharacterCatalog.item_name(item_id)
+	_track("juego", "compra", item_name, "", float(CharacterCatalog.item_price(item_id)))
+	hud.show_toast("Compraste: %s" % item_name)
 
 
 # -----------------------------------------------------------------------------
